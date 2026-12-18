@@ -669,12 +669,20 @@ async function backupJSON() {
   const photos = {}; for (const k of await idbKeys('photos')) photos[k] = await idbGet('photos', k);
   return JSON.stringify({ app: 'makaan-hisab', v: 1, at: Date.now(), state: S, photos });
 }
+// A backup file may come from anyone: keep keys and ids plain, so nothing in it can turn into page code.
+const FREE_TXT = new Set(['name', 'partyName', 'desc', 'note', 'label', 'district', 'city', 'place', 'phone', 'text', 'title', 'aiKey']);
+function cleanImport(v, key) {
+  if (Array.isArray(v)) return v.map(x => cleanImport(x, key));
+  if (v && typeof v === 'object') { const o = {}; for (const [k, x] of Object.entries(v)) if (/^[\w.-]{1,60}$/.test(k) && k !== '__proto__') o[k] = cleanImport(x, k); return o; }
+  if (typeof v === 'string') return FREE_TXT.has(key) ? v.slice(0, 500) : v.replace(/[<>"'`&\\]/g, '').slice(0, 200);
+  return typeof v === 'number' || typeof v === 'boolean' || v === null ? v : undefined;
+}
 async function restoreFrom(text) {
   let o; try { o = JSON.parse(text); } catch (e) { toast('यह बैकअप फ़ाइल नहीं है'); return; }
   const st = o && (o.state || (o.v && o.profile ? o : null)); if (!st || !st.profile) { toast('यह बैकअप फ़ाइल नहीं है'); return; }
   if (!(await ask(`बैकअप में ${st.entries?.length || 0} खर्च हैं। अभी का डेटा इससे बदल दें? (अभी का डेटा "वापसी पॉइंट" में रहेगा)`, 'बदलें'))) return;
   await idbSet('kv', 'snap-before-restore', S);
-  S = migrate(st); for (const [k, v] of Object.entries(o.photos || {})) await idbSet('photos', k, v);
+  S = migrate(cleanImport(st)); for (const [k, v] of Object.entries(o.photos || {})) if (/^[\w.-]+$/.test(k) && typeof v === 'string' && /^data:image\/(png|jpe?g|webp);/.test(v)) await idbSet('photos', k, v);
   save('बैकअप वापस आ गया'); render();
 }
 async function drawSnaps() {

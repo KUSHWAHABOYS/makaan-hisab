@@ -36,7 +36,7 @@ function placeFromCoords(lat, lon) {
 }
 function withTimeout(p, ms) { return Promise.race([p, new Promise((_, rj) => setTimeout(() => rj(new Error('timeout')), ms))]); }
 async function onlinePlace(lat, lon) { // optional refine (needs internet); IP based when no coords
-  const q = lat != null ? `latitude=${lat}&longitude=${lon}&` : '';
+  const q = lat != null ? `latitude=${(+lat).toFixed(2)}&longitude=${(+lon).toFixed(2)}&` : ''; // ~1 km, not the exact spot
   const r = await withTimeout(fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?${q}localityLanguage=hi`), 6000);
   const j = await r.json();
   if (j.countryCode && j.countryCode !== 'IN') return { outside: true };

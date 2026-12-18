@@ -9,6 +9,8 @@
 <meta name="theme-color" content="#0f1317" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
 <meta name="description" content="मकान बनाने का पूरा हिसाब: हर काम का खाता, बजट अंदाज़ा, मिस्त्री-लेबर की हाज़िरी, बोलकर एंट्री, 2D/3D नक्शा।">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://api.bigdatacloud.net https://generativelanguage.googleapis.com https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -774,7 +776,7 @@ function placeFromCoords(lat, lon) {
 }
 function withTimeout(p, ms) { return Promise.race([p, new Promise((_, rj) => setTimeout(() => rj(new Error('timeout')), ms))]); }
 async function onlinePlace(lat, lon) { // optional refine (needs internet); IP based when no coords
-  const q = lat != null ? `latitude=${lat}&longitude=${lon}&` : '';
+  const q = lat != null ? `latitude=${(+lat).toFixed(2)}&longitude=${(+lon).toFixed(2)}&` : ''; // ~1 km, not the exact spot
   const r = await withTimeout(fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?${q}localityLanguage=hi`), 6000);
   const j = await r.json();
   if (j.countryCode && j.countryCode !== 'IN') return { outside: true };
@@ -2064,12 +2066,20 @@ async function backupJSON() {
   const photos = {}; for (const k of await idbKeys('photos')) photos[k] = await idbGet('photos', k);
   return JSON.stringify({ app: 'makaan-hisab', v: 1, at: Date.now(), state: S, photos });
 }
+// A backup file may come from anyone: keep keys and ids plain, so nothing in it can turn into page code.
+const FREE_TXT = new Set(['name', 'partyName', 'desc', 'note', 'label', 'district', 'city', 'place', 'phone', 'text', 'title', 'aiKey']);
+function cleanImport(v, key) {
+  if (Array.isArray(v)) return v.map(x => cleanImport(x, key));
+  if (v && typeof v === 'object') { const o = {}; for (const [k, x] of Object.entries(v)) if (/^[\w.-]{1,60}$/.test(k) && k !== '__proto__') o[k] = cleanImport(x, k); return o; }
+  if (typeof v === 'string') return FREE_TXT.has(key) ? v.slice(0, 500) : v.replace(/[<>"'`&\\]/g, '').slice(0, 200);
+  return typeof v === 'number' || typeof v === 'boolean' || v === null ? v : undefined;
+}
 async function restoreFrom(text) {
   let o; try { o = JSON.parse(text); } catch (e) { toast('यह बैकअप फ़ाइल नहीं है'); return; }
   const st = o && (o.state || (o.v && o.profile ? o : null)); if (!st || !st.profile) { toast('यह बैकअप फ़ाइल नहीं है'); return; }
   if (!(await ask(`बैकअप में ${st.entries?.length || 0} खर्च हैं। अभी का डेटा इससे बदल दें? (अभी का डेटा "वापसी पॉइंट" में रहेगा)`, 'बदलें'))) return;
   await idbSet('kv', 'snap-before-restore', S);
-  S = migrate(st); for (const [k, v] of Object.entries(o.photos || {})) await idbSet('photos', k, v);
+  S = migrate(cleanImport(st)); for (const [k, v] of Object.entries(o.photos || {})) if (/^[\w.-]+$/.test(k) && typeof v === 'string' && /^data:image\/(png|jpe?g|webp);/.test(v)) await idbSet('photos', k, v);
   save('बैकअप वापस आ गया'); render();
 }
 async function drawSnaps() {
