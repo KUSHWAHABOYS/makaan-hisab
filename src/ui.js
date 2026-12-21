@@ -311,7 +311,7 @@ function entrySheet(pre = {}) {
       if (x.udhar) { pm = 'none'; $$('#fpay button', b).forEach(y => y.classList.toggle('on', y.dataset.v === 'none')); $('#fpw', b).hidden = true; }
     };
     if (pre._voice) b._fill(pre._voice);
-    if ($('#fdel', b)) $('#fdel', b).onclick = async () => { if (await ask('यह खर्च मिटा दें?', 'मिटाएँ', 1)) { S.entries = S.entries.filter(x => x.id !== e.id); save('मिट गया'); render(); } };
+    if ($('#fdel', b)) $('#fdel', b).onclick = async () => { if (await ask('यह खर्च मिटा दें?', 'मिटाएँ', 1)) { S.entries = S.entries.filter(x => x.id !== e.id); if (e.photo) idbDel('photos', e.photo); save('मिट गया'); render(); } };
     $('#fsave', b).onclick = () => {
       const amt = num($('#fa', b).value) || r2(num($('#fq', b).value) * num($('#fr', b).value));
       if (!amt) { toast('रकम डालें'); $('#fa', b).focus(); return; }
@@ -322,7 +322,7 @@ function entrySheet(pre = {}) {
       const paid = pm === 'full' ? amt : pm === 'none' ? 0 : Math.min(amt, num($('#fp', b).value));
       const rec = { id: e.id || uid(), date: $('#fd', b).value || today(), stage: $('#fst', b).value, type, item, desc: item ? '' : desc.trim(), qty: num($('#fq', b).value) || '', unit: item && RT[item] ? RT[item].unit : '', rate: num($('#fr', b).value) || '', amount: amt, paid, party, partyName: pn, note: $('#fn', b).value.trim(), photo, rough: $('#frough', b).checked };
       if (!(type === 'mat' || type === 'lab')) { rec.qty = ''; rec.rate = ''; }
-      const i = S.entries.findIndex(x => x.id === rec.id); if (i >= 0) S.entries[i] = rec; else S.entries.push(rec);
+      const i = S.entries.findIndex(x => x.id === rec.id); if (i >= 0) { const old = S.entries[i].photo; if (old && old !== rec.photo) idbDel('photos', old); S.entries[i] = rec; } else S.entries.push(rec);
       let msg = 'सेव हो गया';
       if (item && RT[item] && rec.rate && !rec.rough && Math.abs(rec.rate - rateOf(item)) > .001) { S.rates[item] = { rate: rec.rate, src: 'user', at: Date.now() }; msg = 'सेव हुआ, ' + RT[item].name + ' का रेट ' + inr(rec.rate) + ' रेट सूची में भी'; }
       const st = S.stages[rec.stage]; if (!st || !st.status || st.status === 'todo') S.stages[rec.stage] = Object.assign(st || {}, { status: rec.rough ? 'done' : 'doing' });
@@ -360,7 +360,7 @@ function paySheet(pre = {}) {
 }
 
 /* person form */
-function personSheet(id) {
+function personSheet(id, after) {
   const p = S.people.find(x => x.id === id) || { id: '', name: '', role: 'mistri', rate: '', phone: '', stage: '' };
   sheet(p.id ? esc(p.name) : 'नया व्यक्ति', `
   <label class="fl" for="xn">नाम</label><div class="inm"><input id="xn" value="${esc(p.name)}">${micBtn('xn')}</div>
@@ -375,7 +375,7 @@ function personSheet(id) {
       let rate = num($('#xrt', b).value); if (!rate && (role === 'mistri' || role === 'labour')) rate = rateOf(role);
       const rec = Object.assign(p, { id: p.id || uid(), name, role, rate: rate || '', phone: $('#xph', b).value.trim() });
       if (!S.people.includes(rec)) S.people.push(rec);
-      closeSheet(); save('सेव हो गया'); render();
+      closeSheet(); save('सेव हो गया'); render(); if (after) after();
     };
   });
 }
@@ -396,7 +396,7 @@ function attSheet(date = today()) {
     $$('.att .seg', b).forEach(sg => $$('button', sg).forEach(x => x.onclick = () => { cur[sg.dataset.p] = +x.dataset.v; $$('button', sg).forEach(y => y.classList.toggle('on', y === x)); tot(); }));
     tot();
     $('#ad', b).onchange = ev => attSheet(ev.target.value);
-    $('#aadd', b).onclick = () => personSheet();
+    $('#aadd', b).onclick = () => { const d = $('#ad', b).value || date; personSheet('', () => attSheet(d)); };
     if ($('#aall', b)) $('#aall', b).onclick = () => { workers.forEach(p => cur[p.id] = 1); $$('.att .seg', b).forEach(sg => $$('button', sg).forEach(y => y.classList.toggle('on', y.dataset.v === '1'))); tot(); };
     $('#asave', b).onclick = () => {
       const d = $('#ad', b).value || today(), sk = $('#as', b).value;

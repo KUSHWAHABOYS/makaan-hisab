@@ -197,10 +197,12 @@ let saveT = 0;
 function save(msg) {
   S.updatedAt = Date.now();
   clearTimeout(saveT);
-  saveT = setTimeout(async () => { await idbSet('kv', 'state', S); snapshot(); }, 250);
+  saveT = setTimeout(async () => { saveT = 0; await idbSet('kv', 'state', S); mirrorLS(); snapshot(); }, 250);
   cloudSave();
   if (msg) toast(msg);
 }
+const LSK = 'makaan-hisab:state'; // own name, so it never mixes with other apps on the same site
+function mirrorLS() { if (P.inClaude) return; try { localStorage.setItem(LSK, JSON.stringify(S)); } catch (e) { } }
 async function snapshot() { // one restore point per day, keep 10
   const k = 'snap-' + today(); await idbSet('kv', k, S);
   const ks = (await idbKeys('kv')).filter(x => x.startsWith('snap-')).sort();
